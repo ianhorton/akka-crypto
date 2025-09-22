@@ -1,0 +1,96 @@
+using System.Net.WebSockets;
+using System.Text;
+using Akka;
+using Akka.Hosting;
+using Akka.Streams;
+using Akka.Streams.Dsl;
+using Akka.Streams.IO;
+using AkkaCrypto.App;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+
+// var hostBuilder = new HostBuilder();
+
+// hostBuilder
+//     .ConfigureServices((context, services) =>
+//     {
+//         services.AddAkka("LocalSystem", (builder, sp) =>
+//         {
+
+//             builder.ConfigureLoggers(logConfig => { logConfig.AddLoggerFactory(); });
+
+//             builder.WithActors((system, registry, resolver) =>
+//             {
+//                 var helloActor = system.ActorOf(Props.Create(() => new HelloActor()), "hello-actor");
+//                 registry.Register<HelloActor>(helloActor);
+//             })
+//             .WithActors((system, registry, resolver) =>
+//             {
+//                 var timerActorProps = resolver.Props<TimerActor>(); // uses Msft.Ext.DI to inject reference to helloActor
+//                 var timerActor = system.ActorOf(timerActorProps, "timer-actor");
+//                 registry.Register<TimerActor>(timerActor);
+//             });
+//         });
+//     });
+
+// var host = hostBuilder.Build();
+
+// await host.RunAsync();
+
+
+ActorSystem myActorSystem = ActorSystem.Create("LocalSystem");
+myActorSystem.Log.Info("Hello from the ActorSystem");
+// Props == formula for creating an actor
+Props myProps = Props.Create<HelloActor>();
+
+// IActorRef == handle for messaging an actor
+// Survives actor restarts, is serializable
+IActorRef myActor = myActorSystem.ActorOf(myProps, "MyActor");
+
+// tell my actor to display a message via fire-and-forget messaging
+myActor.Tell("Hello, World!");
+
+// use Ask<T> to do request-response messaging
+string whatsUp = await myActor.Ask<string>("What's up?");
+Console.WriteLine(whatsUp);
+
+var materializer = myActorSystem.Materializer();
+var source = Source.From(Enumerable.Range(1, 100));
+await source
+.Throttle(1, TimeSpan.FromSeconds(1), 1, ThrottleMode.Shaping)
+.RunForeach(Console.WriteLine, materializer);
+
+var stoppingToken = new CancellationToken();
+
+// Simple WebSocket source using ClientWebSocket
+var webSocketSource = Source.UnfoldAsync<ClientWebSocket, string>(
+    new ClientWebSocket(),
+    async ws =>
+    {
+        if (ws.State == WebSocketState.None)
+        {
+            await ws.ConnectAsync(new Uri("wss://echo.websocket.org"), stoppingToken);
+        }
+
+        if (ws.State == WebSocketState.Open)
+        {
+            var buffer = new byte[1024];
+            var result = await ws.ReceiveAsync(buffer, stoppingToken);
+
+            if (result.MessageType == WebSocketMessageType.Text)
+            {
+                var message = Encoding.UTF8.GetString(buffer, 0, result.Count);
+                return (ws, message);
+            }
+        }
+
+        return "";
+        //return Task.CompletedTask;
+        // return null; // End stream
+    });
+
+await myActorSystem.Terminate();
+
+
+

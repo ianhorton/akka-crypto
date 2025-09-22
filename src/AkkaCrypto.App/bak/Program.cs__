@@ -1,0 +1,200 @@
+using Akka.Actor;
+using Akka.Hosting;
+using Akka.Streams;
+using Akka.Streams.Dsl;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using System.Net.WebSockets;
+using System.Text;
+
+// Your message processing actor
+public class MessageActor : ReceiveActor
+{
+    public MessageActor()
+    {
+        Receive<string>(message =>
+        {
+            Console.WriteLine($"Received: {message}");
+            // Process your message here
+        });
+    }
+}
+
+// WebSocket manager actor
+public class WebSocketManagerActor : ReceiveActor
+{
+    public sealed class StartWebSocket
+    {
+        public Uri Uri { get; }
+        public StartWebSocket(Uri uri) => Uri = uri;
+    }
+
+    public sealed class StopWebSocket { }
+
+    public sealed class WebSocketCompleted { }
+    public sealed class WebSocketFailed { public Exception Exception { get; } public WebSocketFailed(Exception ex) => Exception = ex; }
+
+    private readonly IActorRef _messageActor;
+    private readonly IMaterializer _materializer;
+    private CancellationTokenSource? _cancellationTokenSource;
+
+    public WebSocketManagerActor()
+    {
+        _messageActor = Context.ActorOf(Props.Create<MessageActor>(), "messageActor");
+        _materializer = Context.System.Materializer();
+
+        Receive<StartWebSocket>(start =>
+        {
+            Console.WriteLine($"Starting WebSocket connection to {start.Uri}");
+            
+            // Create queue source
+            var queue = Source
+                .Queue<string>(bufferSize: 64, OverflowStrategy.Backpressure)
+                .To(Sink.ForEach<string>(message => _messageActor.Tell(message)))
+                .Run(_materializer);
+
+            // Start WebSocket pump using PipeTo pattern
+            _cancellationTokenSource = new CancellationTokenSource();
+            PumpWebSocketIntoQueue(start.Uri, queue, _cancellationTokenSource.Token)
+                .ContinueWith(task =>
+                {
+                    if (task.IsFaulted)
+                        return new WebSocketFailed(task.Exception!.GetBaseException());
+                    else
+                        return (object)new WebSocketCompleted();
+                })
+                .PipeTo(Self);
+        });
+
+        Receive<StopWebSocket>(_ =>
+        {
+            Console.WriteLine("Stopping WebSocket connection");
+            _cancellationTokenSource?.Cancel();
+        });
+
+        Receive<WebSocketCompleted>(_ =>
+        {
+            Console.WriteLine("WebSocket connection completed normally");
+        });
+
+        Receive<WebSocketFailed>(failed =>
+        {
+            Console.WriteLine($"WebSocket connection failed: {failed.Exception.Message}");
+        });
+    }
+
+    protected override void PostStop()
+    {
+        _cancellationTokenSource?.Cancel();
+        _cancellationTokenSource?.Dispose();
+        base.PostStop();
+    }
+
+    // WebSocket pump method (from your document pattern)
+    private static async Task PumpWebSocketIntoQueue(Uri uri, ISourceQueueWithComplete<string> queue, CancellationToken ct)
+    {
+        using var ws = new ClientWebSocket();
+        
+        try
+        {
+            await ws.ConnectAsync(uri, ct);
+
+                var subscribeJson = """
+            {
+            "method": "subscribe",
+            "params": { "channel": "instrument" },
+            "req_id": 79
+            }
+            """;
+            await ws.SendAsync(Encoding.UTF8.GetBytes(subscribeJson),WebSocketMessageType.Text, true, ct);
+            
+            var buffer = new byte[32 * 1024];
+            var sb = new StringBuilder();
+
+            while (!ct.IsCancellationRequested && ws.State == WebSocketState.Open)
+            {
+                sb.Clear();
+                WebSocketReceiveResult result;
+                
+                do
+                {
+                    result = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), ct);
+                    
+                    if (result.MessageType == WebSocketMessageType.Close)
+                    {
+                        await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "bye", ct);
+                        queue.Complete();
+                        return;
+                    }
+                    
+                    if (result.MessageType == WebSocketMessageType.Text)
+                        sb.Append(Encoding.UTF8.GetString(buffer, 0, result.Count));
+                        
+                } while (!result.EndOfMessage);
+
+                if (result.MessageType == WebSocketMessageType.Text)
+                {
+                    var offer = await queue.OfferAsync(sb.ToString());
+                    switch (offer)
+                    {
+                        case QueueOfferResult.Enqueued: break;
+                        case QueueOfferResult.Dropped: /* log if needed */ break;
+                        case QueueOfferResult.QueueClosed: return;
+                        case QueueOfferResult.Failure f: queue.Fail(f.Cause); return;
+                    }
+                }
+            }
+            
+            queue.Complete();
+        }
+        catch (OperationCanceledException)
+        {
+            queue.Complete();
+        }
+        catch (Exception ex)
+        {
+            queue.Fail(ex);
+        }
+    }
+}
+
+// Application startup actor
+public class ApplicationStartupActor : ReceiveActor
+{
+    public sealed class StartApplication { }
+
+    public ApplicationStartupActor()
+    {
+        Receive<StartApplication>(_ =>
+        {
+            var wsManager = Context.ActorOf(Props.Create<WebSocketManagerActor>(), "websocketManager");
+            wsManager.Tell(new WebSocketManagerActor.StartWebSocket(new Uri("wss://ws.kraken.com/v2")));
+        });
+    }
+}
+
+// Program setup
+public class Program1
+{
+    public static async Task Main1(string[] args)
+    {
+        var host = Host.CreateDefaultBuilder(args)
+            .ConfigureServices(services =>
+            {
+                services.AddAkka("MySystem", builder =>
+                {
+                    builder.WithActors((system, registry) =>
+                    {
+                        var startup = system.ActorOf(Props.Create<ApplicationStartupActor>(), "startup");
+                        startup.Tell(new ApplicationStartupActor.StartApplication());
+                    });
+                });
+            })
+            .Build();
+
+        Console.WriteLine("Press any key to stop...");
+        Console.ReadKey();
+
+        await host.StopAsync();
+    }
+}

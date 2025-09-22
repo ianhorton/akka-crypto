@@ -1,0 +1,92 @@
+using Akka.Actor;
+using Akka.Hosting;
+using Akka.Streams;
+using Akka.Streams.Dsl;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using System.Net.WebSockets;
+using System.Text;
+
+// Your message processing actor
+public class MessageActor : ReceiveActor
+{
+    public MessageActor()
+    {
+        Receive<string>(message =>
+        {
+            Console.WriteLine($"Received: {message}");
+            // Process your message here
+        });
+    }
+}
+
+// WebSocket consumer service
+public class WebSocketService : BackgroundService
+{
+    private readonly ActorSystem _actorSystem;
+    private readonly IActorRef _messageActor;
+
+    public WebSocketService(ActorSystem actorSystem)
+    {
+        _actorSystem = actorSystem;
+        _messageActor = actorSystem.ActorOf(Props.Create<MessageActor>(), "messageActor");
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        var materializer = _actorSystem.Materializer();
+        
+        // Simple WebSocket source using ClientWebSocket
+        var webSocketSource = Source.UnfoldAsync<ClientWebSocket, string>(
+            new ClientWebSocket(),
+            async ws =>
+            {
+                if (ws.State == WebSocketState.None)
+                {
+                    await ws.ConnectAsync(new Uri("wss://echo.websocket.org"), stoppingToken);
+                }
+
+                if (ws.State == WebSocketState.Open)
+                {
+                    var buffer = new byte[1024];
+                    var result = await ws.ReceiveAsync(buffer, stoppingToken);
+                    
+                    if (result.MessageType == WebSocketMessageType.Text)
+                    {
+                        var message = Encoding.UTF8.GetString(buffer, 0, result.Count);
+                        return (ws, message);
+                    }
+                }
+
+                return null; // End stream
+            });
+
+        // Stream pipeline: WebSocket -> Actor
+        await webSocketSource
+            .RunForeach(message => _messageActor.Tell(message), materializer);
+    }
+}
+
+// Program setup
+public class Program
+{
+    public static async Task Main(string[] args)
+    {
+        var host = Host.CreateDefaultBuilder(args)
+            .ConfigureServices(services =>
+            {
+                services.AddAkka("MySystem", builder =>
+                {
+                    builder.WithActors((system, registry) =>
+                    {
+                        // Register your actors here if needed
+                    });
+                });
+                
+                services.AddHostedService<WebSocketService>();
+            })
+            .Build();
+
+        await host.RunAsync();
+    }
+}
