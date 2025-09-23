@@ -1,59 +1,22 @@
-using System.Collections.Immutable;
+namespace AkkaCrypto.App;
 
-namespace AkkaWordCounter2.App;
-
-/// <summary>
-/// Value type for enforcing absolute uris
-/// </summary>
-public record struct AbsoluteUri
+public static class Messages
 {
-    public AbsoluteUri(Uri value)
+
+    public class StartWebSocket<TParams> where TParams : ISubscribeRequestParams
     {
-        Value = value;
-        if (!value.IsAbsoluteUri)
-            throw new ArgumentException("Value must be an absolute URL", nameof(value));
+        public Uri Uri { get; }
+        public SubscribeRequest<TParams> SubscribeRequest { get; }
+        public StartWebSocket(Uri uri, SubscribeRequest<TParams> subscribeRequest)
+        {
+            Uri = uri;
+            SubscribeRequest = subscribeRequest;
+        }
     }
 
-    public Uri Value { get; }
+    public class StopWebSocket { }
 
-    public override string ToString() => Value.ToString();
+    public class WebSocketCompleted { }
+    public class WebSocketFailed { public Exception Exception { get; } public WebSocketFailed(Exception ex) => Exception = ex; }
+
 }
-
-public interface IWithDocumentId
-{
-    AbsoluteUri DocumentId { get; }
-}
-public static class DocumentCommands
-{
-    public sealed record ScanDocument(AbsoluteUri DocumentId) : IWithDocumentId;
-
-    public sealed record ScanDocuments(IReadOnlyList<AbsoluteUri> DocumentIds);
-}
-
-public static class DocumentEvents
-{
-    public sealed record DocumentScanFailed(AbsoluteUri DocumentId, string Reason) : IWithDocumentId;
-
-    public sealed record WordsFound(AbsoluteUri DocumentId, IReadOnlyList<string> Tokens) : IWithDocumentId;
-
-    public sealed record EndOfDocumentReached(AbsoluteUri DocumentId) : IWithDocumentId;
-
-    public sealed record CountsTabulatedForDocument(AbsoluteUri DocumentId, ImmutableDictionary<string, int> WordFrequencies)
-        : IWithDocumentId;
-
-    public sealed record CountsTabulatedForDocuments(
-        IReadOnlyList<AbsoluteUri> Documents,
-        IImmutableDictionary<string, int> WordFrequencies);
-}
-
-public static class DocumentQueries
-{
-    public sealed record FetchCounts(AbsoluteUri DocumentId) : IWithDocumentId;
-
-    public sealed class SubscribeToAllCounts
-    {
-        public static readonly SubscribeToAllCounts Instance = new();
-        private SubscribeToAllCounts() { }
-    }
-}
-
