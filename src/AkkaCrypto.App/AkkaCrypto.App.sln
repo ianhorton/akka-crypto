@@ -1,0 +1,24 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.5.2.0
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AkkaCrypto.App", "AkkaCrypto.App.csproj", "{0157A0F8-01CD-7D2B-30F8-F458274B779E}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{0157A0F8-01CD-7D2B-30F8-F458274B779E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{0157A0F8-01CD-7D2B-30F8-F458274B779E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{0157A0F8-01CD-7D2B-30F8-F458274B779E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{0157A0F8-01CD-7D2B-30F8-F458274B779E}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {1AA8A9EF-DA53-4C7C-AA59-F251416BDE59}
+	EndGlobalSection
+EndGlobal
