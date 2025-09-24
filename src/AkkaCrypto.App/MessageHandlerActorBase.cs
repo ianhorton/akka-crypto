@@ -7,7 +7,7 @@ public abstract class MessageHandlerActorBase : ReceiveActor
 		Receive<string>(message =>
 		{
 			//Console.WriteLine($"Received: {message}");
-			Console.WriteLine(message);
+			//Console.WriteLine(message);
 			// Process your message here
 			ProcessMessage(message);
 		});

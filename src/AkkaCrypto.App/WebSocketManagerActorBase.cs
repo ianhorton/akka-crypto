@@ -6,18 +6,9 @@ using System.Text.Json;
 
 namespace AkkaCrypto.App;
 
-public class InstrumentSubscriberActor : WebSocketSubscriberActorBase<InstrumentChannelRequestParams, InstrumentMessageHandlerActor>
-{
-	public InstrumentSubscriberActor()
-	{
-		// Additional initialization if needed
-	}
-}
-
-
 public abstract class WebSocketSubscriberActorBase<TRequestParams, TMessageHandler> : ReceiveActor
-where TRequestParams : ISubscribeRequestParams, new()
-where TMessageHandler : MessageHandlerActorBase, new()
+where TRequestParams : ISubscribeRequestParams
+where TMessageHandler : MessageHandlerActorBase
 {
 	private readonly IActorRef _messageHandlerActor;
 	private readonly IMaterializer _materializer;

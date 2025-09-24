@@ -8,8 +8,8 @@ public class ApplicationStartupActor : ReceiveActor
 	{
 		Receive<StartApplication>(_ =>
 		{
-			var wsManager = Context.ActorOf(Props.Create<InstrumentSubscriberActor>(), "instrumentSubscriber");
-			wsManager.Tell(new Messages.StartWebSocket<InstrumentChannelRequestParams>(new Uri("wss://ws.kraken.com/v2"), new SubscribeRequest<InstrumentChannelRequestParams>(new InstrumentChannelRequestParams())));
+			var instrumentSubscriber = Context.ActorOf(Props.Create<InstrumentSubscriberActor>(), "instrumentSubscriber");
+			instrumentSubscriber.Tell(new Messages.StartWebSocket<InstrumentChannelRequestParams>(new Uri("wss://ws.kraken.com/v2"), new SubscribeRequest<InstrumentChannelRequestParams>(new InstrumentChannelRequestParams())));
 			//Console.WriteLine("Starting!");
 		});
 	}

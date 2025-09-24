@@ -21,5 +21,5 @@ public class ChannelStatusData
     public string ApiVersion { get; set; } = string.Empty;
 
     [JsonPropertyName("connection_id")]
-    public long ConnectionId { get; set; }
+    public ulong ConnectionId { get; set; }
 }
